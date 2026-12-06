@@ -69,6 +69,8 @@
 
   <script type="module">
     import { supabase, getCurrentUserId, escapeHtml, formatDate } from './utils_supabase/client.js';
+    import { openEditDialog } from './utils_supabase/edit-dialog.js';
+    import { deleteOwnedRecord } from './utils_supabase/delete-owned-record.js';
 
     const postsList = document.getElementById('posts-list');
     const titleSelect = document.getElementById('title-id');
@@ -101,6 +103,7 @@
         .from('post')
         .select(`
           post_id,
+          user_id,
           subject,
           excerpt,
           body,
@@ -143,9 +146,79 @@
               ${post.secondary_title ? `<span class="tag">${escapeHtml(post.secondary_title.name)}</span>` : ''}
               ${chars.map(c => `<a class="tag" href="character.html?id=${c.character_id}">#${escapeHtml(c.name)}</a>`).join('')}
             </div>
+            ${Number(post.user_id) === getCurrentUserId() ? `
+              <div class="post-actions">
+                <button type="button" class="secondary edit-post-btn" data-post-id="${post.post_id}">Edit post</button>
+                <button type="button" class="delete-btn delete-post-btn" data-post-id="${post.post_id}">Delete post</button>
+                <span class="status delete-status" role="status"></span>
+              </div>` : ''}
           </article>
         `;
       }).join('');
+
+      postsList.querySelectorAll('.edit-post-btn').forEach(button => {
+        const post = data.find(item => String(item.post_id) === button.dataset.postId);
+        if (post) button.addEventListener('click', () => editPost(post));
+      });
+
+      postsList.querySelectorAll('.delete-post-btn').forEach(button => {
+        const post = data.find(item => String(item.post_id) === button.dataset.postId);
+        if (post) button.addEventListener('click', () => deletePost(post, button));
+      });
+    }
+
+    async function editPost(post) {
+      const saved = await openEditDialog({
+        title: 'Edit post',
+        fields: [
+          { name: 'subject', label: 'Subject', value: post.subject },
+          { name: 'excerpt', label: 'Excerpt (optional)', value: post.excerpt || '', required: false },
+          { name: 'body', label: 'Body', value: post.body, rows: 7 }
+        ],
+        onSave: async (values) => {
+          const { data: updatedPost, error } = await supabase
+            .from('post')
+            .update({
+              subject: values.subject.trim(),
+              excerpt: values.excerpt.trim() || null,
+              body: values.body.trim()
+            })
+            .eq('post_id', post.post_id)
+            .eq('user_id', getCurrentUserId())
+            .select('post_id')
+            .maybeSingle();
+
+          if (error) return error;
+          if (!updatedPost) return new Error('This post is not owned by the active user.');
+          return null;
+        }
+      });
+
+      if (saved) await loadPosts();
+    }
+
+    async function deletePost(post, button) {
+      const status = button.parentElement.querySelector('.delete-status');
+      button.disabled = true;
+
+      try {
+        const deleted = await deleteOwnedRecord({
+          table: 'post',
+          idColumn: 'post_id',
+          id: post.post_id,
+          userId: getCurrentUserId(),
+          label: 'post'
+        });
+
+        if (deleted) {
+          await loadPosts();
+        } else {
+          button.disabled = false;
+        }
+      } catch (error) {
+        status.textContent = `Could not delete post: ${error.message}`;
+        button.disabled = false;
+      }
     }
 
     form.addEventListener('submit', async (e) => {

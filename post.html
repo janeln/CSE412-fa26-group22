@@ -59,6 +59,8 @@
 
   <script type="module">
     import { supabase, getCurrentUserId, escapeHtml, formatDate } from './utils_supabase/client.js';
+    import { openEditDialog } from './utils_supabase/edit-dialog.js';
+    import { deleteOwnedRecord } from './utils_supabase/delete-owned-record.js';
 
     const postId = Number(new URLSearchParams(window.location.search).get('id'));
     const postContainer = document.getElementById('post-container');
@@ -78,6 +80,7 @@
       const { data: post, error } = await supabase
         .from('post').select(`
         post_id,
+        user_id,
         subject,
         excerpt,
         body,
@@ -115,7 +118,70 @@
           ${post.secondary_title ? `<span class="tag">${escapeHtml(post.secondary_title.name)}</span>` : ''}
           ${chars.map(c => `<a class="tag" href="character.html?id=${c.character_id}">#${escapeHtml(c.name)}</a>`).join('')}
         </div>
+        ${Number(post.user_id) === getCurrentUserId() ? `
+          <div class="post-actions">
+            <button type="button" class="secondary edit-post-btn">Edit post</button>
+            <button type="button" class="delete-btn delete-post-btn">Delete post</button>
+            <span class="status delete-status" role="status"></span>
+          </div>` : ''}
       `;
+
+      postContainer.querySelector('.edit-post-btn')?.addEventListener('click', () => editPost(post));
+      postContainer.querySelector('.delete-post-btn')?.addEventListener('click', (event) => deletePost(post, event.currentTarget));
+    }
+
+    async function deletePost(post, button) {
+      const status = button.parentElement.querySelector('.delete-status');
+      button.disabled = true;
+
+      try {
+        const deleted = await deleteOwnedRecord({
+          table: 'post',
+          idColumn: 'post_id',
+          id: post.post_id,
+          userId: getCurrentUserId(),
+          label: 'post'
+        });
+
+        if (deleted) {
+          window.location.href = 'index.html';
+        } else {
+          button.disabled = false;
+        }
+      } catch (error) {
+        status.textContent = `Could not delete post: ${error.message}`;
+        button.disabled = false;
+      }
+    }
+
+    async function editPost(post) {
+      const saved = await openEditDialog({
+        title: 'Edit post',
+        fields: [
+          { name: 'subject', label: 'Subject', value: post.subject },
+          { name: 'excerpt', label: 'Excerpt (optional)', value: post.excerpt || '', required: false },
+          { name: 'body', label: 'Body', value: post.body, rows: 7 }
+        ],
+        onSave: async (values) => {
+          const { data: updatedPost, error } = await supabase
+            .from('post')
+            .update({
+              subject: values.subject.trim(),
+              excerpt: values.excerpt.trim() || null,
+              body: values.body.trim()
+            })
+            .eq('post_id', post.post_id)
+            .eq('user_id', getCurrentUserId())
+            .select('post_id')
+            .maybeSingle();
+
+          if (error) return error;
+          if (!updatedPost) return new Error('This post is not owned by the active user.');
+          return null;
+        }
+      });
+
+      if (saved) await loadPost();
     }
 
     function buildReplyTree(flatReplies) {
@@ -149,9 +215,15 @@
             <div class="image-gallery">
               ${images.map(img => `<img src="${escapeHtml(img.file_path)}" alt="Reply attachment" />`).join('')}
             </div>` : ''}
-          <button type="button" class="secondary reply-btn" data-reply-id="${reply.reply_id}" data-username="${escapeHtml(reply.author?.username || 'Unknown')}">
-            Reply
-          </button>
+          <div class="reply-actions">
+            <button type="button" class="secondary reply-btn" data-reply-id="${reply.reply_id}" data-username="${escapeHtml(reply.author?.username || 'Unknown')}">
+              Reply
+            </button>
+            ${Number(reply.user_id) === getCurrentUserId() ? `
+              <button type="button" class="secondary edit-reply-btn" data-reply-id="${reply.reply_id}">Edit reply</button>
+              <button type="button" class="delete-btn delete-reply-btn" data-reply-id="${reply.reply_id}">Delete reply</button>
+              <span class="status delete-status" role="status"></span>` : ''}
+          </div>
           ${reply.children.length ? `<div class="reply-children">${reply.children.map(renderReplyNode).join('')}</div>` : ''}
         </div>
       `;
@@ -161,7 +233,7 @@
       const { data, error } = await supabase
         .from('reply')
         .select(`
-          reply_id, body, created_at, parent_reply_id,
+          reply_id, user_id, body, created_at, parent_reply_id,
           author:USER!user_id ( username ),
           mentions ( USER ( username ) ),
           image ( image_id, file_path )
@@ -190,6 +262,62 @@
           document.getElementById('reply-body').focus();
         });
       });
+
+      repliesContainer.querySelectorAll('.edit-reply-btn').forEach(button => {
+        const reply = data.find(item => String(item.reply_id) === button.dataset.replyId);
+        if (reply) button.addEventListener('click', () => editReply(reply));
+      });
+
+      repliesContainer.querySelectorAll('.delete-reply-btn').forEach(button => {
+        const reply = data.find(item => String(item.reply_id) === button.dataset.replyId);
+        if (reply) button.addEventListener('click', () => deleteReply(reply, button));
+      });
+    }
+
+    async function deleteReply(reply, button) {
+      const status = button.parentElement.querySelector('.delete-status');
+      button.disabled = true;
+
+      try {
+        const deleted = await deleteOwnedRecord({
+          table: 'reply',
+          idColumn: 'reply_id',
+          id: reply.reply_id,
+          userId: getCurrentUserId(),
+          label: 'reply'
+        });
+
+        if (deleted) {
+          await loadReplies();
+        } else {
+          button.disabled = false;
+        }
+      } catch (error) {
+        status.textContent = `Could not delete reply: ${error.message}`;
+        button.disabled = false;
+      }
+    }
+
+    async function editReply(reply) {
+      const saved = await openEditDialog({
+        title: 'Edit reply',
+        fields: [{ name: 'body', label: 'Your reply', value: reply.body, rows: 6 }],
+        onSave: async (values) => {
+          const { data: updatedReply, error } = await supabase
+            .from('reply')
+            .update({ body: values.body.trim() })
+            .eq('reply_id', reply.reply_id)
+            .eq('user_id', getCurrentUserId())
+            .select('reply_id')
+            .maybeSingle();
+
+          if (error) return error;
+          if (!updatedReply) return new Error('This reply is not owned by the active user.');
+          return null;
+        }
+      });
+
+      if (saved) await loadReplies();
     }
 
     cancelNestedBtn.addEventListener('click', () => {
