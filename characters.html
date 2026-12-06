@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forum — Characters</title>
+  <link rel="stylesheet" href="style.css?v=3" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="topbar">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">MF</span> Media Forum</a>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <aside class="sidebar">
+      <section class="sidebar-panel" aria-label="Forum navigation">
+        <nav class="side-nav" aria-label="Main navigation">
+          <a class="side-link" href="index.html">Posts</a>
+          <a class="side-link active" href="characters.html" aria-current="page">Characters</a>
+          <a class="side-link" href="account.html">Account</a>
+        </nav>
+      </section>
+    </aside>
+
+    <section class="content-column" aria-labelledby="characters-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">BROWSE THE UNIVERSE</p>
+          <h1 id="characters-title">All characters</h1>
+        </div>
+      </div>
+      <div id="characters-grid" class="grid">Loading characters...</div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { supabase, escapeHtml } from './utils_supabase/client.js';
+
+    const grid = document.getElementById('characters-grid');
+
+    const { data, error } = await supabase
+      .from('character')
+      .select(`
+        character_id,
+        name,
+        title ( title_id, name, format )
+      `)
+      .order('name');
+
+    if (error) {
+      grid.innerHTML = `<p class="status">Error loading characters: ${escapeHtml(error.message)}</p>`;
+    } else if (!data.length) {
+      grid.innerHTML = '<p>No characters found.</p>';
+    } else {
+      grid.innerHTML = data.map(c => `
+        <a class="card-link" href="character.html?id=${c.character_id}">
+          <div class="card">
+            <h3>${escapeHtml(c.name)}</h3>
+            <div class="meta">
+              ${escapeHtml(c.title?.name || 'Unknown Title')}
+              ${c.title?.format ? ` (${escapeHtml(c.title.format)})` : ''}
+            </div>
+          </div>
+        </a>
+      `).join('');
+    }
+  </script>
+</body>
+</html>

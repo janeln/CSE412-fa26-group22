@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forum — Post</title>
+  <link rel="stylesheet" href="style.css?v=3" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="topbar">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">MF</span> Media Forum</a>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <aside class="sidebar">
+      <nav class="side-nav" aria-label="Main navigation">
+        <a class="side-link" href="index.html">Posts</a>
+        <a class="side-link" href="characters.html">Characters</a>
+        <a class="side-link" href="account.html">Account</a>
+      </nav>
+
+      <details class="sidebar-action">
+        <summary><span class="action-mark" aria-hidden="true">+</span><span>Add a reply</span></summary>
+        <div class="action-content">
+          <h2 id="reply-form-heading">Add a Reply</h2>
+          <form id="reply-form">
+            <input type="hidden" id="parent-reply-id" value="" />
+            <label>
+              Your Reply
+              <textarea id="reply-body" rows="3" required></textarea>
+            </label>
+            <div class="reply-form-actions">
+              <button type="submit">Post reply</button>
+              <button type="button" id="cancel-nested" class="secondary" hidden>Cancel nested reply</button>
+            </div>
+            <div id="reply-status" class="status"></div>
+          </form>
+        </div>
+      </details>
+    </aside>
+
+    <section class="content-column">
+      <a class="back-link" href="index.html">&larr; Back to all posts</a>
+      <article id="post-container" class="card post-detail">Loading post...</article>
+
+      <section class="replies-section" aria-labelledby="replies-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">DISCUSSION</p>
+            <h2 id="replies-title">Replies</h2>
+          </div>
+        </div>
+        <div id="replies-container">Loading replies...</div>
+      </section>
+    </section>
+  </main>
+
+  <script type="module">
+    import { supabase, getCurrentUserId, escapeHtml, formatDate } from './utils_supabase/client.js';
+
+    const postId = Number(new URLSearchParams(window.location.search).get('id'));
+    const postContainer = document.getElementById('post-container');
+    const repliesContainer = document.getElementById('replies-container');
+    const replyForm = document.getElementById('reply-form');
+    const parentReplyInput = document.getElementById('parent-reply-id');
+    const replyHeading = document.getElementById('reply-form-heading');
+    const cancelNestedBtn = document.getElementById('cancel-nested');
+    const replyStatus = document.getElementById('reply-status');
+
+    if (!postId) {
+      postContainer.innerHTML = '<p>Missing post ID in URL (e.g., <code>post.html?id=1</code>).</p>';
+      throw new Error('No post ID');
+    }
+
+    async function loadPost() {
+      const { data: post, error } = await supabase
+        .from('post').select(`
+        post_id,
+        subject,
+        excerpt,
+        body,
+        created_at,
+        image ( image_id, file_path ),
+        author:USER!user_id ( username ),
+        primary_title:title!post_title_id_fkey ( name ),
+        secondary_title:title!post_secondary_title_id_fkey ( name ),
+        discusses ( character ( character_id, name ) )
+        `)
+        .eq('post_id', postId)
+        .single();
+
+      if (error || !post) {
+        postContainer.innerHTML = `<p class="status">Error loading post: ${escapeHtml(error?.message || 'Not found')}</p>`;
+        return;
+      }
+
+      document.title = `${post.subject} — Media Forum`;
+      const chars = (post.discusses || []).map(d => d.character).filter(Boolean);
+      const images = post.image || [];
+
+      postContainer.innerHTML = `
+        <div class="meta">
+          By <strong>${escapeHtml(post.author?.username || 'Unknown')}</strong> · ${formatDate(post.created_at)}
+        </div>
+        <h1>${escapeHtml(post.subject)}</h1>
+        <p style="white-space: pre-wrap;">${escapeHtml(post.body)}</p>
+        ${images.length ? `
+          <div class="image-gallery">
+            ${images.map(img => `<img src="${escapeHtml(img.file_path)}" alt="Post attachment" />`).join('')}
+          </div>` : ''}
+        <div class="tag-list">
+          ${post.primary_title ? `<span class="tag">${escapeHtml(post.primary_title.name)}</span>` : ''}
+          ${post.secondary_title ? `<span class="tag">${escapeHtml(post.secondary_title.name)}</span>` : ''}
+          ${chars.map(c => `<a class="tag" href="character.html?id=${c.character_id}">#${escapeHtml(c.name)}</a>`).join('')}
+        </div>
+      `;
+    }
+
+    function buildReplyTree(flatReplies) {
+      const byId = new Map();
+      const roots = [];
+
+      flatReplies.forEach(r => byId.set(r.reply_id, { ...r, children: [] }));
+      byId.forEach(node => {
+        if (node.parent_reply_id && byId.has(node.parent_reply_id)) {
+          byId.get(node.parent_reply_id).children.push(node);
+        } else {
+          roots.push(node);
+        }
+      });
+
+      return roots;
+    }
+
+    function renderReplyNode(reply) {
+      const mentionedUsers = (reply.mentions || []).map(m => m.USER?.username).filter(Boolean);
+      const images = reply.image || [];
+
+      return `
+        <div class="reply">
+          <div class="meta">
+            <strong>${escapeHtml(reply.author?.username || 'Unknown')}</strong> · ${formatDate(reply.created_at)}
+            ${mentionedUsers.length ? ` · mentions: ${mentionedUsers.map(u => '@' + escapeHtml(u)).join(', ')}` : ''}
+          </div>
+          <p style="white-space: pre-wrap; margin: 0.35rem 0;">${escapeHtml(reply.body)}</p>
+          ${images.length ? `
+            <div class="image-gallery">
+              ${images.map(img => `<img src="${escapeHtml(img.file_path)}" alt="Reply attachment" />`).join('')}
+            </div>` : ''}
+          <button type="button" class="secondary reply-btn" data-reply-id="${reply.reply_id}" data-username="${escapeHtml(reply.author?.username || 'Unknown')}">
+            Reply
+          </button>
+          ${reply.children.length ? `<div class="reply-children">${reply.children.map(renderReplyNode).join('')}</div>` : ''}
+        </div>
+      `;
+    }
+
+    async function loadReplies() {
+      const { data, error } = await supabase
+        .from('reply')
+        .select(`
+          reply_id, body, created_at, parent_reply_id,
+          author:USER!user_id ( username ),
+          mentions ( USER ( username ) ),
+          image ( image_id, file_path )
+        `)
+        .eq('post_id', postId)
+        .order('created_at', { ascending: true });
+
+      if (error) {
+        repliesContainer.innerHTML = `<p class="status">Error loading replies: ${escapeHtml(error.message)}</p>`;
+        return;
+      }
+
+      if (!data.length) {
+        repliesContainer.innerHTML = '<p>No replies yet. Start the conversation!</p>';
+        return;
+      }
+
+      const tree = buildReplyTree(data);
+      repliesContainer.innerHTML = tree.map(renderReplyNode).join('');
+
+      repliesContainer.querySelectorAll('.reply-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          parentReplyInput.value = btn.dataset.replyId;
+          replyHeading.textContent = `Replying to ${btn.dataset.username}`;
+          cancelNestedBtn.hidden = false;
+          document.getElementById('reply-body').focus();
+        });
+      });
+    }
+
+    cancelNestedBtn.addEventListener('click', () => {
+      parentReplyInput.value = '';
+      replyHeading.textContent = 'Add a Reply';
+      cancelNestedBtn.hidden = true;
+    });
+
+    replyForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      replyStatus.textContent = 'Sending reply...';
+
+      const parentVal = parentReplyInput.value;
+      const { error } = await supabase.from('reply').insert({
+        body: document.getElementById('reply-body').value.trim(),
+        user_id: getCurrentUserId(),
+        post_id: postId,
+        parent_reply_id: parentVal ? Number(parentVal) : null
+      });
+
+      if (error) {
+        replyStatus.textContent = `Error: ${error.message}`;
+        return;
+      }
+
+      replyForm.reset();
+      parentReplyInput.value = '';
+      replyHeading.textContent = 'Add a Reply';
+      cancelNestedBtn.hidden = true;
+      replyStatus.textContent = 'Reply posted!';
+      loadReplies();
+    });
+
+    await loadPost();
+    await loadReplies();
+  </script>
+</body>
+</html>

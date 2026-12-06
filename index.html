@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forum — All Posts</title>
+  <link rel="stylesheet" href="style.css?v=3" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="topbar">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">MF</span> Media Forum</a>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <aside class="sidebar">
+      <section class="sidebar-panel" aria-label="Forum navigation and post creation">
+        <nav class="side-nav" aria-label="Main navigation">
+          <a class="side-link active" href="index.html" aria-current="page">Posts</a>
+          <a class="side-link" href="characters.html">Characters</a>
+          <a class="side-link" href="account.html">Account</a>
+        </nav>
+
+        <section class="sidebar-action" aria-labelledby="create-post-title">
+          <h2 id="create-post-title"><span class="action-mark" aria-hidden="true">+</span>Create a post</h2>
+          <div class="action-content">
+          <form id="new-post-form">
+            <label>
+              Subject
+              <input type="text" id="subject" required />
+            </label>
+            <label>
+              Primary Title
+              <select id="title-id" required></select>
+            </label>
+            <label>
+              Secondary Title (optional)
+              <select id="secondary-title-id">
+                <option value="">None</option>
+              </select>
+            </label>
+            <label>
+              Excerpt (optional)
+              <input type="text" id="excerpt" placeholder="Short summary..." />
+            </label>
+            <label>
+              Body
+              <textarea id="body" rows="4" required></textarea>
+            </label>
+            <button type="submit">Publish post</button>
+            <div id="form-status" class="status"></div>
+          </form>
+          </div>
+        </section>
+      </section>
+    </aside>
+
+    <section class="feed-column" aria-labelledby="feed-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">COMMUNITY FEED</p>
+          <h1 id="feed-title">All posts</h1>
+        </div>
+      </div>
+      <div id="posts-list" class="post-feed">Loading posts...</div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { supabase, getCurrentUserId, escapeHtml, formatDate } from './utils_supabase/client.js';
+
+    const postsList = document.getElementById('posts-list');
+    const titleSelect = document.getElementById('title-id');
+    const secondaryTitleSelect = document.getElementById('secondary-title-id');
+    const form = document.getElementById('new-post-form');
+    const statusEl = document.getElementById('form-status');
+
+    async function loadTitles() {
+      const { data, error } = await supabase
+        .from('title')
+        .select('title_id, name')
+        .order('name');
+
+      if (error) {
+        statusEl.textContent = `Could not load titles: ${error.message}`;
+        return;
+      }
+
+      titleSelect.innerHTML = data
+        .map(t => `<option value="${t.title_id}">${escapeHtml(t.name)}</option>`)
+        .join('');
+
+      secondaryTitleSelect.innerHTML =
+        '<option value="">None</option>' +
+        data.map(t => `<option value="${t.title_id}">${escapeHtml(t.name)}</option>`).join('');
+    }
+
+    async function loadPosts() {
+      const { data, error } = await supabase
+        .from('post')
+        .select(`
+          post_id,
+          subject,
+          excerpt,
+          body,
+          created_at,
+          author:USER!user_id ( username ),
+          primary_title:title!post_title_id_fkey ( name ),
+          secondary_title:title!post_secondary_title_id_fkey ( name ),
+          discusses ( character ( character_id, name ) )
+        `)
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        postsList.innerHTML = `<p class="status">Error loading posts: ${escapeHtml(error.message)}</p>`;
+        return;
+      }
+
+      if (!data.length) {
+        postsList.innerHTML = '<p>No posts yet.</p>';
+        return;
+      }
+
+      postsList.innerHTML = data.map(post => {
+        const preview = post.excerpt || post.body.slice(0, 140);
+        const chars = (post.discusses || [])
+          .map(d => d.character)
+          .filter(Boolean);
+
+        return `
+          <article class="card post-card">
+            <div class="meta">
+              Posted by <strong>${escapeHtml(post.author?.username || 'Unknown')}</strong>
+              · ${formatDate(post.created_at)}
+            </div>
+            <h3>
+              <a href="post.html?id=${post.post_id}">${escapeHtml(post.subject)}</a>
+            </h3>
+            <p>${escapeHtml(preview)}</p>
+            <div class="tag-list">
+              ${post.primary_title ? `<span class="tag">${escapeHtml(post.primary_title.name)}</span>` : ''}
+              ${post.secondary_title ? `<span class="tag">${escapeHtml(post.secondary_title.name)}</span>` : ''}
+              ${chars.map(c => `<a class="tag" href="character.html?id=${c.character_id}">#${escapeHtml(c.name)}</a>`).join('')}
+            </div>
+          </article>
+        `;
+      }).join('');
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      statusEl.textContent = 'Publishing...';
+
+      const secondaryVal = secondaryTitleSelect.value;
+      const { error } = await supabase.from('post').insert({
+        subject: document.getElementById('subject').value.trim(),
+        excerpt: document.getElementById('excerpt').value.trim() || null,
+        body: document.getElementById('body').value.trim(),
+        user_id: getCurrentUserId(),
+        title_id: Number(titleSelect.value),
+        secondary_title_id: secondaryVal ? Number(secondaryVal) : null
+      });
+
+      if (error) {
+        statusEl.textContent = `Error: ${error.message}`;
+        return;
+      }
+
+      form.reset();
+      statusEl.textContent = 'Post created!';
+      loadPosts();
+    });
+
+    await loadTitles();
+    await loadPosts();
+  </script>
+</body>
+</html>

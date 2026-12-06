@@ -1,0 +1,3 @@
+# Untracked files (credentials & node/npm modules)
+node_modules/
+.env*.local

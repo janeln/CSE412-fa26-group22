@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forum — Account Settings</title>
+  <link rel="stylesheet" href="style.css?v=3" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="topbar">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">MF</span> Media Forum</a>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <aside class="sidebar">
+      <section class="sidebar-panel" aria-label="Forum navigation">
+        <nav class="side-nav" aria-label="Main navigation">
+          <a class="side-link" href="index.html">Posts</a>
+          <a class="side-link" href="characters.html">Characters</a>
+          <a class="side-link active" href="account.html" aria-current="page">Account</a>
+        </nav>
+      </section>
+    </aside>
+
+    <section class="content-column account-column" aria-labelledby="account-title">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">PROFILE</p>
+          <h1 id="account-title">Account settings</h1>
+        </div>
+      </div>
+
+      <section class="card">
+        <label>
+          Active Test User ID (for development)
+          <div class="user-switcher">
+            <input type="number" id="switch-user-id" min="1" />
+            <button type="button" id="switch-user-btn" class="secondary">Load user</button>
+          </div>
+        </label>
+      </section>
+
+      <section class="card">
+        <div id="account-meta" class="meta">Loading account...</div>
+        <form id="account-form">
+          <label>
+            Username
+            <input type="text" id="username" required />
+          </label>
+          <label>
+            Email
+            <input type="email" id="email" required />
+          </label>
+          <label>
+            New Password (leave blank to keep current)
+            <input type="password" id="new-password" autocomplete="new-password" />
+          </label>
+          <button type="submit">Save changes</button>
+          <div id="account-status" class="status"></div>
+        </form>
+      </section>
+    </section>
+  </main>
+
+  <script type="module">
+    import { supabase, getCurrentUserId, setCurrentUserId, formatDate } from './utils_supabase/client.js';
+
+    const switchInput = document.getElementById('switch-user-id');
+    const switchBtn = document.getElementById('switch-user-btn');
+    const metaEl = document.getElementById('account-meta');
+    const usernameInput = document.getElementById('username');
+    const emailInput = document.getElementById('email');
+    const passwordInput = document.getElementById('new-password');
+    const statusEl = document.getElementById('account-status');
+    const form = document.getElementById('account-form');
+
+    async function loadAccount() {
+      const userId = getCurrentUserId();
+      switchInput.value = userId;
+      statusEl.textContent = '';
+
+      const { data, error } = await supabase
+        .from('USER')
+        .select('user_id, username, email, created_at')
+        .eq('user_id', userId)
+        .single();
+
+      if (error || !data) {
+        metaEl.textContent = `Could not load user #${userId}: ${error?.message || 'Not found'}`;
+        usernameInput.value = '';
+        emailInput.value = '';
+        return;
+      }
+
+      metaEl.textContent = `User ID: ${data.user_id} · Member since ${formatDate(data.created_at)}`;
+      usernameInput.value = data.username;
+      emailInput.value = data.email;
+    }
+
+    switchBtn.addEventListener('click', () => {
+      const id = Number(switchInput.value);
+      if (id > 0) {
+        setCurrentUserId(id);
+        loadAccount();
+      }
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      statusEl.textContent = 'Saving...';
+
+      const updates = {
+        username: usernameInput.value.trim(),
+        email: emailInput.value.trim()
+      };
+
+      const newPassword = passwordInput.value;
+      if (newPassword) {
+        // Basic SHA-256 hash in browser for starter demo only.
+        // For production, hash with bcrypt/argon2 on a backend server or use Supabase Auth.
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(newPassword));
+        updates.password_hash = Array.from(new Uint8Array(buf))
+          .map(b => b.toString(16).padStart(2, '0'))
+          .join('');
+      }
+
+      const { error } = await supabase
+        .from('USER')
+        .update(updates)
+        .eq('user_id', getCurrentUserId());
+
+      if (error) {
+        statusEl.textContent = `Error: ${error.message}`;
+        return;
+      }
+
+      passwordInput.value = '';
+      statusEl.textContent = 'Account updated!';
+      loadAccount();
+    });
+
+    await loadAccount();
+  </script>
+</body>
+</html>
