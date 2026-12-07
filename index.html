@@ -48,6 +48,10 @@
               Body
               <textarea id="body" rows="4" required></textarea>
             </label>
+            <label>
+              Images (optional, up to 4)
+              <input type="file" id="post-images" accept="image/*" multiple />
+            </label>
             <button type="submit">Publish post</button>
             <div id="form-status" class="status"></div>
           </form>
@@ -83,6 +87,7 @@
     import { supabase, getCurrentUserId, escapeHtml, formatDate } from './utils_supabase/client.js';
     import { openEditDialog } from './utils_supabase/edit-dialog.js';
     import { deleteOwnedRecord } from './utils_supabase/delete-owned-record.js';
+    import { validateImageFiles, uploadImages, applyImageChanges } from './utils_supabase/images.js';
 
     const postsList = document.getElementById('posts-list');
     const titleSelect = document.getElementById('title-id');
@@ -138,9 +143,10 @@
           body,
           created_at,
           author:USER!user_id ( username ),
-          primary_title:title!post_title_id_fkey ( name ),
-          secondary_title:title!post_secondary_title_id_fkey ( name ),
-          discusses ( character ( character_id, name ) )
+          primary_title:title!post_title_id_fkey ( title_id, name ),
+          secondary_title:title!post_secondary_title_id_fkey ( title_id, name ),
+          discusses ( character ( character_id, name ) ),
+          image ( image_id, file_path )
         `)
         .order('created_at', { ascending: sortSelect.value === 'asc' });
       if (term) query = query.ilike('subject', `%${term}%`);
@@ -173,9 +179,13 @@
               <a href="post.html?id=${post.post_id}">${escapeHtml(post.subject)}</a>
             </h3>
             <p>${escapeHtml(preview)}</p>
+            ${(post.image || []).length ? `
+              <div class="image-gallery thumbs">
+                ${post.image.map(img => `<img src="${escapeHtml(img.file_path)}" alt="Post attachment" loading="lazy" />`).join('')}
+              </div>` : ''}
             <div class="tag-list">
-              ${post.primary_title ? `<span class="tag">${escapeHtml(post.primary_title.name)}</span>` : ''}
-              ${post.secondary_title ? `<span class="tag">${escapeHtml(post.secondary_title.name)}</span>` : ''}
+              ${post.primary_title ? `<a class="tag" href="title.html?id=${post.primary_title.title_id}">${escapeHtml(post.primary_title.name)}</a>` : ''}
+              ${post.secondary_title ? `<a class="tag" href="title.html?id=${post.secondary_title.title_id}">${escapeHtml(post.secondary_title.name)}</a>` : ''}
               ${chars.map(c => `<a class="tag" href="character.html?id=${c.character_id}">#${escapeHtml(c.name)}</a>`).join('')}
             </div>
             ${Number(post.user_id) === getCurrentUserId() ? `
@@ -202,12 +212,13 @@
     async function editPost(post) {
       const saved = await openEditDialog({
         title: 'Edit post',
+        images: post.image || [],
         fields: [
           { name: 'subject', label: 'Subject', value: post.subject },
           { name: 'excerpt', label: 'Excerpt (optional)', value: post.excerpt || '', required: false },
           { name: 'body', label: 'Body', value: post.body, rows: 7 }
         ],
-        onSave: async (values) => {
+        onSave: async (values, imageChanges) => {
           const { data: updatedPost, error } = await supabase
             .from('post')
             .update({
@@ -222,7 +233,7 @@
 
           if (error) return error;
           if (!updatedPost) return new Error('This post is not owned by the active user.');
-          return null;
+          return applyImageChanges({ existing: post.image || [], ...imageChanges, postId: post.post_id });
         }
       });
 
@@ -258,18 +269,37 @@
       statusEl.textContent = 'Publishing...';
 
       const secondaryVal = secondaryTitleSelect.value;
-      const { error } = await supabase.from('post').insert({
+      const files = [...document.getElementById('post-images').files];
+      const fileProblem = validateImageFiles(files);
+      if (fileProblem) {
+        statusEl.textContent = fileProblem;
+        return;
+      }
+
+      const { data: created, error } = await supabase.from('post').insert({
         subject: document.getElementById('subject').value.trim(),
         excerpt: document.getElementById('excerpt').value.trim() || null,
         body: document.getElementById('body').value.trim(),
         user_id: getCurrentUserId(),
         title_id: Number(titleSelect.value),
         secondary_title_id: secondaryVal ? Number(secondaryVal) : null
-      });
+      }).select('post_id').single();
 
       if (error) {
         statusEl.textContent = `Error: ${error.message}`;
         return;
+      }
+
+      if (files.length) {
+        statusEl.textContent = 'Uploading images...';
+        try {
+          await uploadImages(files, { postId: created.post_id });
+        } catch (uploadError) {
+          form.reset();
+          loadPosts();
+          statusEl.textContent = `Post created, but image upload failed: ${uploadError.message}`;
+          return;
+        }
       }
 
       form.reset();

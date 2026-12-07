@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forum — Tag</title>
+  <link rel="stylesheet" href="style.css?v=3" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="topbar">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">MF</span> Media Forum</a>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <aside class="sidebar">
+      <section class="sidebar-panel" aria-label="Forum navigation">
+        <nav class="side-nav" aria-label="Main navigation">
+          <a class="side-link active" href="index.html">Posts</a>
+          <a class="side-link" href="characters.html">Characters</a>
+          <a class="side-link" href="account.html">Account</a>
+        </nav>
+      </section>
+    </aside>
+
+    <section class="content-column">
+      <a class="back-link" href="index.html">&larr; Back to all posts</a>
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">POSTS TAGGED</p>
+          <h1 id="tag-heading">Loading...</h1>
+        </div>
+      </div>
+      <div id="tag-info" class="meta"></div>
+      <div id="tag-posts" class="post-feed">Loading posts...</div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { supabase, escapeHtml } from './utils_supabase/client.js';
+    import { renderPostCard, POST_CARD_SELECT } from './utils_supabase/post-cards.js';
+
+    const titleId = Number(new URLSearchParams(window.location.search).get('id'));
+    const heading = document.getElementById('tag-heading');
+    const info = document.getElementById('tag-info');
+    const postsBox = document.getElementById('tag-posts');
+
+    if (!titleId) {
+      heading.textContent = 'Missing tag';
+      postsBox.innerHTML = '<p>Missing title ID in URL (e.g., <code>title.html?id=1</code>).</p>';
+      throw new Error('No title ID');
+    }
+
+    const { data: title } = await supabase
+      .from('title').select('title_id, name, format').eq('title_id', titleId).maybeSingle();
+
+    heading.textContent = title ? title.name : 'Unknown tag';
+    if (title) {
+      document.title = `${title.name} — Media Forum`;
+      info.textContent = title.format ? `Format: ${title.format}` : '';
+    }
+
+    // Posts where this title is the primary OR the secondary tag
+    const { data: posts, error } = await supabase
+      .from('post')
+      .select(POST_CARD_SELECT)
+      .or(`title_id.eq.${titleId},secondary_title_id.eq.${titleId}`)
+      .order('created_at', { ascending: false });
+
+    if (error) postsBox.innerHTML = `<p class="status">Error loading posts: ${escapeHtml(error.message)}</p>`;
+    else if (!posts.length) postsBox.innerHTML = '<p>No posts use this tag yet.</p>';
+    else postsBox.innerHTML = posts.map(renderPostCard).join('');
+  </script>
+</body>
+</html>
