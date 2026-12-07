@@ -6,7 +6,7 @@
   <title>Forum — All Posts</title>
   <link rel="stylesheet" href="style.css?v=3" />
 </head>
-<body class="feed-page">
+<body>
   <header class="site-header">
     <div class="topbar">
       <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">MF</span> Media Forum</a>
@@ -22,8 +22,8 @@
           <a class="side-link" href="account.html">Account</a>
         </nav>
 
-        <details class="sidebar-action">
-          <summary><span class="action-mark" aria-hidden="true">+</span><span>Create a post</span></summary>
+        <section class="sidebar-action" aria-labelledby="create-post-title">
+          <h2 id="create-post-title"><span class="action-mark" aria-hidden="true">+</span>Create a post</h2>
           <div class="action-content">
           <form id="new-post-form">
             <label>
@@ -52,7 +52,7 @@
             <div id="form-status" class="status"></div>
           </form>
           </div>
-        </details>
+        </section>
       </section>
     </aside>
 
@@ -63,6 +63,18 @@
           <h1 id="feed-title">All posts</h1>
         </div>
       </div>
+      <form id="posts-filters" aria-label="Search and sort posts" style="margin-bottom: 1rem;">
+        <label>Search posts
+          <input type="search" id="posts-search" placeholder="Search by subject..." />
+        </label>
+        <label>Sort by
+          <select id="posts-sort"><option value="desc">Newest first</option><option value="asc">Oldest first</option></select>
+        </label>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <button type="submit">Search</button>
+          <button type="button" class="secondary" id="posts-clear">Clear</button>
+        </div>
+      </form>
       <div id="posts-list" class="post-feed">Loading posts...</div>
     </section>
   </main>
@@ -98,8 +110,25 @@
         data.map(t => `<option value="${t.title_id}">${escapeHtml(t.name)}</option>`).join('');
     }
 
+    const filterForm = document.getElementById('posts-filters');
+    const searchInput = document.getElementById('posts-search');
+    const sortSelect = document.getElementById('posts-sort');
+    let requestId = 0;
+
+    filterForm.addEventListener('submit', event => {
+      event.preventDefault();
+      loadPosts();
+    });
+    sortSelect.addEventListener('change', loadPosts);
+    document.getElementById('posts-clear').addEventListener('click', () => {
+      searchInput.value = '';
+      loadPosts();
+    });
+
     async function loadPosts() {
-      const { data, error } = await supabase
+      const currentRequest = ++requestId;
+      const term = searchInput.value.trim();
+      let query = supabase
         .from('post')
         .select(`
           post_id,
@@ -113,7 +142,10 @@
           secondary_title:title!post_secondary_title_id_fkey ( name ),
           discusses ( character ( character_id, name ) )
         `)
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: sortSelect.value === 'asc' });
+      if (term) query = query.ilike('subject', `%${term}%`);
+      const { data, error } = await query;
+      if (currentRequest !== requestId) return;
 
       if (error) {
         postsList.innerHTML = `<p class="status">Error loading posts: ${escapeHtml(error.message)}</p>`;
@@ -121,7 +153,7 @@
       }
 
       if (!data.length) {
-        postsList.innerHTML = '<p>No posts yet.</p>';
+        postsList.innerHTML = term ? '<p>No matching posts found.</p>' : '<p>No posts yet.</p>';
         return;
       }
 

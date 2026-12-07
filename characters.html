@@ -31,6 +31,18 @@
           <h1 id="characters-title">All characters</h1>
         </div>
       </div>
+      <form id="characters-filters" aria-label="Search and sort characters" style="margin-bottom: 1rem;">
+        <label>Search characters
+          <input type="search" id="characters-search" placeholder="Search by name..." />
+        </label>
+        <label>Sort by
+          <select id="characters-sort"><option value="asc">Name A–Z</option><option value="desc">Name Z–A</option></select>
+        </label>
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <button type="submit">Search</button>
+          <button type="button" class="secondary" id="characters-clear">Clear</button>
+        </div>
+      </form>
       <div id="characters-grid" class="grid">Loading characters...</div>
     </section>
   </main>
@@ -40,32 +52,56 @@
 
     const grid = document.getElementById('characters-grid');
 
-    const { data, error } = await supabase
-      .from('character')
-      .select(`
-        character_id,
-        name,
-        title ( title_id, name, format )
-      `)
-      .order('name');
+    const filterForm = document.getElementById('characters-filters');
+    const searchInput = document.getElementById('characters-search');
+    const sortSelect = document.getElementById('characters-sort');
+    let requestId = 0;
 
-    if (error) {
-      grid.innerHTML = `<p class="status">Error loading characters: ${escapeHtml(error.message)}</p>`;
-    } else if (!data.length) {
-      grid.innerHTML = '<p>No characters found.</p>';
-    } else {
-      grid.innerHTML = data.map(c => `
-        <a class="card-link" href="character.html?id=${c.character_id}">
-          <div class="card">
-            <h3>${escapeHtml(c.name)}</h3>
-            <div class="meta">
-              ${escapeHtml(c.title?.name || 'Unknown Title')}
-              ${c.title?.format ? ` (${escapeHtml(c.title.format)})` : ''}
+    filterForm.addEventListener('submit', event => {
+      event.preventDefault();
+      loadCharacters();
+    });
+    sortSelect.addEventListener('change', loadCharacters);
+    document.getElementById('characters-clear').addEventListener('click', () => {
+      searchInput.value = '';
+      loadCharacters();
+    });
+
+    async function loadCharacters() {
+      const currentRequest = ++requestId;
+      const term = searchInput.value.trim();
+      let query = supabase
+        .from('character')
+        .select(`
+          character_id,
+          name,
+          title ( title_id, name, format )
+        `)
+        .order('name', { ascending: sortSelect.value === 'asc' });
+      if (term) query = query.ilike('name', `%${term}%`);
+      const { data, error } = await query;
+      if (currentRequest !== requestId) return;
+  
+      if (error) {
+        grid.innerHTML = `<p class="status">Error loading characters: ${escapeHtml(error.message)}</p>`;
+      } else if (!data.length) {
+        grid.innerHTML = term ? '<p>No matching characters found.</p>' : '<p>No characters found.</p>';
+      } else {
+        grid.innerHTML = data.map(c => `
+          <a class="card-link" href="character.html?id=${c.character_id}">
+            <div class="card">
+              <h3>${escapeHtml(c.name)}</h3>
+              <div class="meta">
+                ${escapeHtml(c.title?.name || 'Unknown Title')}
+                ${c.title?.format ? ` (${escapeHtml(c.title.format)})` : ''}
+              </div>
             </div>
-          </div>
-        </a>
-      `).join('');
+          </a>
+        `).join('');
+      }
     }
+
+    await loadCharacters();
   </script>
 </body>
 </html>

@@ -6,7 +6,7 @@
   <title>Forum — Post</title>
   <link rel="stylesheet" href="style.css?v=3" />
 </head>
-<body class="post-page">
+<body>
   <header class="site-header">
     <div class="topbar">
       <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">MF</span> Media Forum</a>
@@ -52,6 +52,18 @@
             <h2 id="replies-title">Replies</h2>
           </div>
         </div>
+        <form id="replies-filters" aria-label="Search and sort replies" style="margin-bottom: 1rem;">
+          <label>Search replies
+            <input type="search" id="replies-search" placeholder="Search reply content..." />
+          </label>
+          <label>Sort by
+            <select id="replies-sort"><option value="asc">Oldest first</option><option value="desc">Newest first</option></select>
+          </label>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button type="submit">Search</button>
+            <button type="button" class="secondary" id="replies-clear">Clear</button>
+          </div>
+        </form>
         <div id="replies-container">Loading replies...</div>
       </section>
     </section>
@@ -229,7 +241,32 @@
       `;
     }
 
+    const replySearch = document.getElementById('replies-search');
+    const replySort = document.getElementById('replies-sort');
+    let repliesRequestId = 0;
+
+    document.getElementById('replies-filters').addEventListener('submit', event => {
+      event.preventDefault();
+      loadReplies();
+    });
+    replySort.addEventListener('change', loadReplies);
+    document.getElementById('replies-clear').addEventListener('click', () => {
+      replySearch.value = '';
+      loadReplies();
+    });
+
+    // Keep matching replies and their ancestors so discussion threads remain intact.
+    function filterReplyTree(nodes, term) {
+      return nodes.flatMap(node => {
+        const children = filterReplyTree(node.children, term);
+        const matches = (node.body || '').toLowerCase().includes(term);
+        return matches || children.length ? [{ ...node, children }] : [];
+      });
+    }
+
     async function loadReplies() {
+      const requestId = ++repliesRequestId;
+      const term = replySearch.value.trim().toLowerCase();
       const { data, error } = await supabase
         .from('reply')
         .select(`
@@ -239,7 +276,8 @@
           image ( image_id, file_path )
         `)
         .eq('post_id', postId)
-        .order('created_at', { ascending: true });
+        .order('created_at', { ascending: replySort.value === 'asc' });
+      if (requestId !== repliesRequestId) return;
 
       if (error) {
         repliesContainer.innerHTML = `<p class="status">Error loading replies: ${escapeHtml(error.message)}</p>`;
@@ -251,7 +289,12 @@
         return;
       }
 
-      const tree = buildReplyTree(data);
+      const fullTree = buildReplyTree(data);
+      const tree = term ? filterReplyTree(fullTree, term) : fullTree;
+      if (!tree.length) {
+        repliesContainer.innerHTML = '<p>No matching replies found.</p>';
+        return;
+      }
       repliesContainer.innerHTML = tree.map(renderReplyNode).join('');
 
       repliesContainer.querySelectorAll('.reply-btn').forEach(btn => {
