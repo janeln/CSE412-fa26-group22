@@ -61,11 +61,39 @@
           <div id="account-status" class="status"></div>
         </form>
       </section>
+
+      <section class="card">
+        <h2>Create a new user</h2>
+        <form id="create-user-form">
+          <label>
+            Username
+            <input type="text" id="new-username" required />
+          </label>
+          <label>
+            Email
+            <input type="email" id="new-email" required />
+          </label>
+          <label>
+            Password
+            <input type="password" id="new-user-password" autocomplete="new-password" required />
+          </label>
+          <button type="submit">Create user</button>
+          <div id="create-user-status" class="status" role="status"></div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Delete this user</h2>
+        <p class="meta">Permanently deletes the active user along with all of their posts and replies.</p>
+        <button type="button" id="delete-user-btn" class="delete-btn">Delete user</button>
+        <div id="delete-user-status" class="status" role="status"></div>
+      </section>
     </section>
   </main>
 
   <script type="module">
     import { supabase, getCurrentUserId, setCurrentUserId, formatDate } from './utils_supabase/client.js';
+    import { createUser, deleteUserCascade } from './utils_supabase/users.js';
 
     const switchInput = document.getElementById('switch-user-id');
     const switchBtn = document.getElementById('switch-user-btn');
@@ -139,6 +167,45 @@
       passwordInput.value = '';
       statusEl.textContent = 'Account updated!';
       loadAccount();
+    });
+
+    document.getElementById('create-user-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const createStatus = document.getElementById('create-user-status');
+      createStatus.textContent = 'Creating user...';
+      try {
+        const newId = await createUser({
+          username: document.getElementById('new-username').value.trim(),
+          email: document.getElementById('new-email').value.trim(),
+          password: document.getElementById('new-user-password').value
+        });
+        e.target.reset();
+        setCurrentUserId(newId);
+        await loadAccount();
+        createStatus.textContent = `User #${newId} created and set as the active user.`;
+      } catch (error) {
+        createStatus.textContent = `Error: ${error.message}`;
+      }
+    });
+
+    document.getElementById('delete-user-btn').addEventListener('click', async () => {
+      const userId = getCurrentUserId();
+      const name = usernameInput.value || `#${userId}`;
+      const deleteStatus = document.getElementById('delete-user-status');
+      if (!window.confirm(`Delete user ${name} and all of their posts and replies? This cannot be undone.`)) return;
+
+      deleteStatus.textContent = 'Deleting user...';
+      try {
+        await deleteUserCascade(userId);
+        // Switch to the first remaining user
+        const { data: next } = await supabase
+          .from('USER').select('user_id').order('user_id').limit(1).maybeSingle();
+        setCurrentUserId(next?.user_id || 1);
+        await loadAccount();
+        deleteStatus.textContent = `User ${name} deleted.`;
+      } catch (error) {
+        deleteStatus.textContent = `Error: ${error.message}`;
+      }
     });
 
     await loadAccount();

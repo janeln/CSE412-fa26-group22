@@ -88,7 +88,7 @@
   </main>
 
   <script type="module">
-    import { supabase, getCurrentUserId, escapeHtml, formatDate } from './utils_supabase/client.js';
+    import { supabase, getCurrentUserId, escapeHtml, formatDate, userLink } from './utils_supabase/client.js';
     import { openEditDialog } from './utils_supabase/edit-dialog.js';
     import { deleteOwnedRecord } from './utils_supabase/delete-owned-record.js';
     import { validateImageFiles, uploadImages, applyImageChanges } from './utils_supabase/images.js';
@@ -176,7 +176,7 @@
         return `
           <article class="card post-card">
             <div class="meta">
-              Posted by <strong>${escapeHtml(post.author?.username || 'Unknown')}</strong>
+              Posted by <strong>${userLink(post.user_id, post.author?.username)}</strong>
               · ${formatDate(post.created_at)}
             </div>
             <h3>

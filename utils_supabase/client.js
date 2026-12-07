@@ -30,3 +30,9 @@ export function formatDate(isoString) {
   if (!isoString) return '';
   return new Date(isoString).toLocaleString();
 }
+
+// Link to a user's profile page (user.html?id=...)
+export function userLink(userId, username) {
+  const name = escapeHtml(username || 'Unknown');
+  return userId ? `<a class="user-link" href="user.html?id=${userId}">${name}</a>` : name;
+}
