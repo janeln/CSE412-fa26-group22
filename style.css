@@ -74,6 +74,11 @@ body {
   gap: clamp(24px, 3.4vw, 48px);
 }
 
+.feed-page .app-layout,
+.post-page .app-layout {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
 .sidebar {
   position: sticky;
   top: 24px;
@@ -123,9 +128,7 @@ body {
 }
 
 .sidebar-panel .sidebar-action {
-  margin-top: 15px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
+  margin-top: 8px;
 }
 
 details.sidebar-action {
@@ -183,7 +186,7 @@ details.sidebar-action[open] summary::after {
 }
 
 .sidebar-panel .action-content {
-  padding: 0;
+  padding: 0 0.85rem 0.9rem;
 }
 
 .sidebar-panel .sidebar-action h2 {
@@ -606,6 +609,11 @@ button.secondary:hover {
     margin-top: 20px;
   }
 
+  .feed-page .app-layout,
+  .post-page .app-layout {
+    grid-template-columns: 1fr;
+  }
+
   .sidebar {
     position: static;
     max-height: none;
@@ -661,5 +669,72 @@ button.secondary:hover {
 
   .post-detail h1 {
     font-size: 1.7rem;
+  }
+}
+
+@media (min-width: 761px) {
+  body.feed-page,
+  body.post-page {
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .feed-page .app-layout,
+  .post-page .app-layout {
+    height: calc(100vh - 69px);
+    height: calc(100dvh - 69px);
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+    margin: 0 auto;
+    padding: clamp(10px, 2.2vh, 24px) 0;
+  }
+
+  .feed-page .sidebar,
+  .post-page .sidebar {
+    position: static;
+    top: auto;
+    height: 100%;
+    max-height: none;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .feed-page .feed-column,
+  .post-page .content-column {
+    height: 100%;
+    max-height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-color: #9ab7bf transparent;
+    scrollbar-width: thin;
+  }
+
+  .feed-page .feed-column {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .feed-page .post-feed {
+    flex: 1 1 0;
+    max-height: none;
+    min-height: 0;
+  }
+}
+
+@media (min-width: 761px) and (max-height: 700px) {
+  .feed-page .app-layout,
+  .post-page .app-layout {
+    padding-block: 8px;
+  }
+
+  .feed-page .section-heading {
+    margin-bottom: 10px;
+  }
+
+  .feed-page .sidebar-panel {
+    padding: 10px;
   }
 }
