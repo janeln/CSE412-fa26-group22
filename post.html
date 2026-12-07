@@ -74,7 +74,7 @@
   </main>
 
   <script type="module">
-    import { supabase, getCurrentUserId, escapeHtml, formatDate } from './utils_supabase/client.js';
+    import { supabase, getCurrentUserId, escapeHtml, formatDate, userLink } from './utils_supabase/client.js';
     import { openEditDialog } from './utils_supabase/edit-dialog.js';
     import { deleteOwnedRecord } from './utils_supabase/delete-owned-record.js';
     import { validateImageFiles, uploadImages, applyImageChanges } from './utils_supabase/images.js';
@@ -122,7 +122,7 @@
 
       postContainer.innerHTML = `
         <div class="meta">
-          By <strong>${escapeHtml(post.author?.username || 'Unknown')}</strong> · ${formatDate(post.created_at)}
+          By <strong>${userLink(post.user_id, post.author?.username)}</strong> · ${formatDate(post.created_at)}
         </div>
         <h1>${escapeHtml(post.subject)}</h1>
         <p style="white-space: pre-wrap;">${escapeHtml(post.body)}</p>
@@ -219,14 +219,14 @@
     }
 
     function renderReplyNode(reply) {
-      const mentionedUsers = (reply.mentions || []).map(m => m.USER?.username).filter(Boolean);
+      const mentionedUsers = (reply.mentions || []).map(m => m.USER).filter(Boolean);
       const images = reply.image || [];
 
       return `
         <div class="reply">
           <div class="meta">
-            <strong>${escapeHtml(reply.author?.username || 'Unknown')}</strong> · ${formatDate(reply.created_at)}
-            ${mentionedUsers.length ? ` · mentions: ${mentionedUsers.map(u => '@' + escapeHtml(u)).join(', ')}` : ''}
+            <strong>${userLink(reply.user_id, reply.author?.username)}</strong> · ${formatDate(reply.created_at)}
+            ${mentionedUsers.length ? ` · mentions: ${mentionedUsers.map(u => '@' + userLink(u.user_id, u.username)).join(', ')}` : ''}
           </div>
           <p style="white-space: pre-wrap; margin: 0.35rem 0;">${escapeHtml(reply.body)}</p>
           ${images.length ? `
@@ -278,7 +278,7 @@
         .select(`
           reply_id, user_id, body, created_at, parent_reply_id,
           author:USER!user_id ( username ),
-          mentions ( USER ( username ) ),
+          mentions ( USER ( user_id, username ) ),
           image ( image_id, file_path )
         `)
         .eq('post_id', postId)

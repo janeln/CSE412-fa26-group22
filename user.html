@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Books, Comics, and Manga — User</title>
+  <link rel="stylesheet" href="style.css?v=3" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="topbar">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">📚</span> Books, Comics, and Manga</a>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <aside class="sidebar">
+      <section class="sidebar-panel" aria-label="Forum navigation">
+        <nav class="side-nav" aria-label="Main navigation">
+          <a class="side-link active" href="index.html">Posts</a>
+          <a class="side-link" href="characters.html">Characters</a>
+          <a class="side-link" href="account.html">Account</a>
+        </nav>
+      </section>
+    </aside>
+
+    <section class="content-column">
+      <a class="back-link" href="index.html">&larr; Back to all posts</a>
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">USER</p>
+          <h1 id="user-heading">Loading...</h1>
+        </div>
+      </div>
+      <div id="user-info" class="meta"></div>
+      <h2>Posts by this user</h2>
+      <div id="user-posts" class="post-feed">Loading posts...</div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { supabase, escapeHtml, formatDate } from './utils_supabase/client.js';
+    import { renderPostCard, POST_CARD_SELECT } from './utils_supabase/post-cards.js';
+
+    const userId = Number(new URLSearchParams(window.location.search).get('id'));
+    const heading = document.getElementById('user-heading');
+    const info = document.getElementById('user-info');
+    const postsBox = document.getElementById('user-posts');
+
+    if (!userId) {
+      heading.textContent = 'Missing user';
+      postsBox.innerHTML = '<p>Missing user ID in URL (e.g., <code>user.html?id=1</code>).</p>';
+      throw new Error('No user ID');
+    }
+
+    const { data: user, error: userError } = await supabase
+      .from('USER').select('user_id, username, created_at').eq('user_id', userId).maybeSingle();
+
+    if (userError || !user) {
+      heading.textContent = 'Unknown user';
+      postsBox.innerHTML = `<p class="status">${escapeHtml(userError?.message || 'This user does not exist.')}</p>`;
+      throw new Error('User not found');
+    }
+
+    heading.textContent = user.username;
+    document.title = `${user.username} — Books, Comics, and Manga`;
+
+    const [{ data: posts, error }, { count: replyCount }] = await Promise.all([
+      supabase.from('post').select(POST_CARD_SELECT).eq('user_id', userId).order('created_at', { ascending: false }),
+      supabase.from('reply').select('reply_id', { count: 'exact', head: true }).eq('user_id', userId)
+    ]);
+
+    info.textContent = `Member since ${formatDate(user.created_at)} · Posts: ${posts?.length ?? 0} · Replies: ${replyCount ?? 0}`;
+
+    if (error) postsBox.innerHTML = `<p class="status">Error loading posts: ${escapeHtml(error.message)}</p>`;
+    else if (!posts.length) postsBox.innerHTML = '<p>This user has not posted yet.</p>';
+    else postsBox.innerHTML = posts.map(renderPostCard).join('');
+  </script>
+</body>
+</html>

@@ -1,8 +1,8 @@
 // Read-only post card used by the character and tag (title) pages.
-import { supabase, escapeHtml, formatDate } from './client.js';
+import { supabase, escapeHtml, formatDate, userLink } from './client.js';
 
 export const POST_CARD_SELECT = `
-  post_id, subject, excerpt, body, created_at,
+  post_id, user_id, subject, excerpt, body, created_at,
   author:USER!user_id ( username ),
   primary_title:title!post_title_id_fkey ( title_id, name ),
   secondary_title:title!post_secondary_title_id_fkey ( title_id, name ),
@@ -18,7 +18,7 @@ export function renderPostCard(post) {
   return `
     <article class="card post-card">
       <div class="meta">
-        Posted by <strong>${escapeHtml(post.author?.username || 'Unknown')}</strong>
+        Posted by <strong>${userLink(post.user_id, post.author?.username)}</strong>
         · ${formatDate(post.created_at)}
       </div>
       <h3><a href="post.html?id=${post.post_id}">${escapeHtml(post.subject)}</a></h3>
