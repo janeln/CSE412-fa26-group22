@@ -1,4 +1,4 @@
-export function openEditDialog({ title, fields, onSave }) {
+export function openEditDialog({ title, fields, images = null, onSave }) {
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
     dialog.className = 'edit-dialog';
@@ -42,6 +42,53 @@ export function openEditDialog({ title, fields, onSave }) {
       fieldGroup.append(label);
     }
 
+    // Optional image section: tick images to remove, pick files to add.
+    // Only shown when the caller passes `images` (an array, possibly empty).
+    const removeIds = new Set();
+    let fileInput = null;
+    if (images) {
+      const section = document.createElement('div');
+      section.className = 'edit-dialog-images';
+
+      if (images.length) {
+        const caption = document.createElement('p');
+        caption.className = 'edit-images-caption';
+        caption.textContent = 'Current images (tick to remove)';
+        const grid = document.createElement('div');
+        grid.className = 'edit-image-grid';
+
+        for (const img of images) {
+          const item = document.createElement('label');
+          item.className = 'edit-image-item';
+          const thumb = document.createElement('img');
+          thumb.src = img.file_path;
+          thumb.alt = 'Attached image';
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          box.addEventListener('change', () => {
+            if (box.checked) removeIds.add(img.image_id);
+            else removeIds.delete(img.image_id);
+            item.classList.toggle('marked', box.checked);
+          });
+          const text = document.createElement('span');
+          text.textContent = 'Remove';
+          item.append(thumb, box, text);
+          grid.append(item);
+        }
+        section.append(caption, grid);
+      }
+
+      const addLabel = document.createElement('label');
+      addLabel.textContent = 'Add images';
+      fileInput = document.createElement('input');
+      fileInput.type = 'file';
+      fileInput.accept = 'image/*';
+      fileInput.multiple = true;
+      addLabel.append(fileInput);
+      section.append(addLabel);
+      fieldGroup.append(section);
+    }
+
     const status = document.createElement('div');
     status.className = 'status edit-dialog-status';
     status.setAttribute('role', 'status');
@@ -83,7 +130,10 @@ export function openEditDialog({ title, fields, onSave }) {
       const values = Object.fromEntries(new FormData(form).entries());
 
       try {
-        const error = await onSave(values);
+        const error = await onSave(values, {
+          removeImageIds: [...removeIds],
+          newFiles: fileInput ? [...fileInput.files] : []
+        });
         if (error) throw error;
         dialog.close('saved');
       } catch (error) {

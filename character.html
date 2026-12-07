@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Forum — Character</title>
+  <link rel="stylesheet" href="style.css?v=3" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="topbar">
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">MF</span> Media Forum</a>
+    </div>
+  </header>
+
+  <main class="app-layout">
+    <aside class="sidebar">
+      <section class="sidebar-panel" aria-label="Forum navigation">
+        <nav class="side-nav" aria-label="Main navigation">
+          <a class="side-link" href="index.html">Posts</a>
+          <a class="side-link active" href="characters.html" aria-current="page">Characters</a>
+          <a class="side-link" href="account.html">Account</a>
+        </nav>
+      </section>
+    </aside>
+
+    <section class="content-column">
+      <a class="back-link" href="characters.html">&larr; Back to all characters</a>
+      <article id="character-detail" class="card detail-card">Loading character...</article>
+
+      <section aria-labelledby="related-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">DISCUSSION</p>
+            <h2 id="related-title">Posts about this character</h2>
+          </div>
+        </div>
+        <div id="character-posts" class="post-feed">Loading posts...</div>
+      </section>
+
+      <section id="co-characters-section" hidden aria-labelledby="co-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">SAME TITLE</p>
+            <h2 id="co-title">Other characters from this title</h2>
+          </div>
+        </div>
+        <div id="co-characters" class="grid"></div>
+      </section>
+    </section>
+  </main>
+
+  <script type="module">
+    import { supabase, escapeHtml } from './utils_supabase/client.js';
+    import { renderPostCard, loadPostsByIds } from './utils_supabase/post-cards.js';
+
+    const characterId = Number(new URLSearchParams(window.location.search).get('id'));
+    const detail = document.getElementById('character-detail');
+    const postsBox = document.getElementById('character-posts');
+
+    if (!characterId) {
+      detail.innerHTML = '<p>Missing character ID in URL (e.g., <code>character.html?id=1</code>).</p>';
+      postsBox.textContent = '';
+      throw new Error('No character ID');
+    }
+
+    const { data: character, error } = await supabase
+      .from('character')
+      .select(`
+        character_id, name, title_id,
+        title ( title_id, name, format, release_date, cover_image, num_chapters )
+      `)
+      .eq('character_id', characterId)
+      .maybeSingle();
+
+    if (error || !character) {
+      detail.innerHTML = `<p class="status">Error loading character: ${escapeHtml(error?.message || 'Not found')}</p>`;
+      postsBox.textContent = '';
+    } else {
+      const t = character.title;
+      document.title = `${character.name} — Media Forum`;
+
+      detail.innerHTML = `
+        <div class="detail-layout">
+          ${t?.cover_image ? `<img class="cover-image" src="${escapeHtml(t.cover_image)}" alt="Cover of ${escapeHtml(t.name)}" />` : ''}
+          <div>
+            <p class="eyebrow">CHARACTER</p>
+            <h1>${escapeHtml(character.name)}</h1>
+            ${t ? `
+              <dl class="detail-list">
+                <dt>Appears in</dt>
+                <dd><a href="title.html?id=${t.title_id}">${escapeHtml(t.name)}</a></dd>
+                ${t.format ? `<dt>Format</dt><dd>${escapeHtml(t.format)}</dd>` : ''}
+                ${t.release_date ? `<dt>Released</dt><dd>${escapeHtml(t.release_date)}</dd>` : ''}
+                ${t.num_chapters ? `<dt>Chapters</dt><dd>${escapeHtml(t.num_chapters)}</dd>` : ''}
+              </dl>` : '<p>No title linked to this character.</p>'}
+          </div>
+        </div>
+      `;
+
+      // Posts that discuss this character (via the `discusses` table)
+      const { data: links, error: linkError } = await supabase
+        .from('discusses').select('post_id').eq('character_id', characterId);
+
+      if (linkError) {
+        postsBox.innerHTML = `<p class="status">Error loading posts: ${escapeHtml(linkError.message)}</p>`;
+      } else {
+        const { data: posts, error: postError } = await loadPostsByIds(links.map(l => l.post_id));
+        if (postError) postsBox.innerHTML = `<p class="status">Error loading posts: ${escapeHtml(postError.message)}</p>`;
+        else if (!posts.length) postsBox.innerHTML = '<p>No posts discuss this character yet.</p>';
+        else postsBox.innerHTML = posts.map(renderPostCard).join('');
+      }
+
+      // Other characters from the same title
+      if (character.title_id) {
+        const { data: others } = await supabase
+          .from('character').select('character_id, name')
+          .eq('title_id', character.title_id).neq('character_id', characterId).order('name');
+        if (others?.length) {
+          document.getElementById('co-characters-section').hidden = false;
+          document.getElementById('co-characters').innerHTML = others.map(c => `
+            <a class="card-link" href="character.html?id=${c.character_id}">
+              <div class="card"><h3>${escapeHtml(c.name)}</h3></div>
+            </a>`).join('');
+        }
+      }
+    }
+  </script>
+</body>
+</html>
