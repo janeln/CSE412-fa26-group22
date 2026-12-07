@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Forum — Post</title>
+  <title>Books, Comics, and Manga — Post</title>
   <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body class="post-page">
   <header class="site-header">
     <div class="topbar">
-      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">MF</span> Media Forum</a>
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">📚</span> Books, Comics, and Manga</a>
     </div>
   </header>
 
@@ -116,7 +116,7 @@
         return;
       }
 
-      document.title = `${post.subject} — Media Forum`;
+      document.title = `${post.subject} — Books, Comics, and Manga`;
       const chars = (post.discusses || []).map(d => d.character).filter(Boolean);
       const images = post.image || [];
 

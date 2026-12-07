@@ -131,6 +131,28 @@ body {
   margin-top: 8px;
 }
 
+.sidebar-sort {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar-search {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.sidebar-search form {
+  gap: 0.7rem;
+}
+
+.sidebar-search-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 details.sidebar-action {
   overflow: hidden;
   border: 1px solid var(--border);
