@@ -6,10 +6,10 @@
   <title>Forum — All Posts</title>
   <link rel="stylesheet" href="style.css?v=3" />
 </head>
-<body>
+<body class="feed-page">
   <header class="site-header">
     <div class="topbar">
-      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">MF</span> Media Forum</a>
+      <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true">📚</span> Books, Comics, and Manga</a>
     </div>
   </header>
 
@@ -22,8 +22,8 @@
           <a class="side-link" href="account.html">Account</a>
         </nav>
 
-        <section class="sidebar-action" aria-labelledby="create-post-title">
-          <h2 id="create-post-title"><span class="action-mark" aria-hidden="true">+</span>Create a post</h2>
+        <details class="sidebar-action">
+          <summary><span class="action-mark" aria-hidden="true">+</span><span>Create a post</span></summary>
           <div class="action-content">
           <form id="new-post-form">
             <label>
@@ -56,7 +56,7 @@
             <div id="form-status" class="status"></div>
           </form>
           </div>
-        </section>
+        </details>
       </section>
     </aside>
 
